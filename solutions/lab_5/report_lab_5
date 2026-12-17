@@ -1,0 +1,1237 @@
+**Министерство науки и высшего образования Российской Федерации**
+
+**ФЕДЕРАЛЬНОЕ ГОСУДАРСТВЕННОЕ АВТОНОМНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ВЫСШЕГО ОБРАЗОВАНИЯ**
+
+**«НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ УНИВЕРСИТЕТ ИТМО»**
+
+**(Университет ИТМО)**
+
+Факультет прикладной информатики
+
+Образовательная программа 09.03.03
+
+Направление подготовки (специальность): ТОП ИТ ПРО
+
+## **ПРАКТИЧЕСКАЯ РАБОТА №5**
+
+**По дисциплине:** «Введение в ОС Linux»
+
+**Тема:** «Основы контейнеризации в Linux: Docker»
+
+**Выполнил:**
+
+Студент: Кислица Константин
+
+**Санкт-Петербург, 2026 г.**
+
+# 1. Артефакты выполнения
+
+## 1.1 Часть 1: установка и проверка Docker
+
+### Служба Docker, запуск `hello-world`, `docker version` и `docker system info`
+
+```
+$ sudo systemctl status docker --no-pager
+● docker.service - Docker Application Container Engine
+     Loaded: loaded (/usr/lib/systemd/system/docker.service; enabled; preset: enabled)
+     Active: active (running) since Wed 2026-12-16 19:14:11 MSK; 8s ago
+ Invocation: 5b909c6434864719968bfaa1e2e0ad1b
+TriggeredBy: ● docker.socket
+       Docs: https://docs.docker.com
+   Main PID: 11751 (dockerd)
+      Tasks: 12
+     Memory: 34.9M (peak: 37M)
+        CPU: 2.309s
+     CGroup: /system.slice/docker.service
+             └─11751 /usr/bin/dockerd -H fd:// --containerd=/run/con…
+
+$ sudo docker run hello-world
+Unable to find image 'hello-world:latest' locally
+latest: Pulling from library/hello-world
+4f55086f7dd0: Pull complete
+d5e71e642bf5: Download complete
+Digest: sha256:8c1bdbe92e92a6c632bd8ece95b3547a40c7607df1e44fd91f649a030a4abdd1
+Status: Downloaded newer image for hello-world:latest
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+1. The Docker client contacted the Docker daemon.
+2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+
+$ sudo docker version
+Client: Docker Engine - Community
+ Version:           29.10.2
+ API version:       1.57
+ Go version:        go1.27.5
+ Git commit:        57d3ebd
+ Built:             Thu Dec 10 20:26:19 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.10.2
+  API version:      1.57 (minimum version 1.40)
+  Go version:       go1.27.5
+  Git commit:       d47b472
+  Built:            Thu Dec 10 20:26:11 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.3
+  GitCommit:        4c315d1b6e22360ebab31214e9e4302f503988df
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+
+$ sudo docker system info | grep -E 'Server Version|Storage Driver|Images|Containers|Running|Paused|Stopped|Operating System|Kernel Version'
+ Containers: 1
+  Running: 0
+  Paused: 0
+  Stopped: 1
+ Images: 1
+ Server Version: 29.10.2
+ Storage Driver: overlayfs
+ Kernel Version: 6.12.107+deb13-amd64
+ Operating System: Debian GNU/Linux 13 (trixie)
+```
+
+## 1.2 Часть 2: первые контейнеры
+
+### Состояния контейнеров (`Created`, `Up`, `Exited`), процессы и PID в пространстве имён контейнера и хоста
+
+```
+$ sudo docker images
+IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
+hello-world:latest   8c1bdbe92e92       25.9kB         9.49kB    U
+nginx:latest         de707b1306d4        255MB         69.8MB
+ubuntu:latest        a8417def3fc3        163MB         45.9MB
+
+$ sudo docker create --name web1 nginx
+$ sudo docker ps
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+$ sudo docker ps -a
+CONTAINER ID   IMAGE         COMMAND                  CREATED                  STATUS                     PORTS     NAMES
+6e98c23d71f2   nginx         "/docker-entrypoint.…"   Less than a second ago   Created                              web1
+b3e7ac3e1590   hello-world   "/hello"                 4 minutes ago            Exited (0) 4 minutes ago             great_jemison
+
+$ sudo docker start web1
+$ sudo docker ps
+CONTAINER ID   IMAGE     COMMAND                  CREATED        STATUS                  PORTS     NAMES
+6e98c23d71f2   nginx     "/docker-entrypoint.…"   1 second ago   Up Less than a second   80/tcp    web1
+
+$ sudo docker stop web1
+$ sudo docker ps -a
+CONTAINER ID   IMAGE         COMMAND                  CREATED         STATUS                              PORTS     NAMES
+6e98c23d71f2   nginx         "/docker-entrypoint.…"   2 seconds ago   Exited (0) Less than a second ago             web1
+b3e7ac3e1590   hello-world   "/hello"                 4 minutes ago   Exited (0) 4 minutes ago                      great_jemison
+
+$ sudo docker run -d --name web2 nginx
+$ sudo docker run --rm ubuntu echo "Hello, Docker!"
+Hello, Docker!
+$ sudo docker run -d --name web3 --memory=256m --cpus=0.5 nginx
+
+$ sudo docker top web2
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                12628               12603               6                   19:19               ?                   00:00:00            nginx: master process nginx -g daemon off;
+tss                 12670               12628               0                   19:19               ?                   00:00:00            nginx: worker process
+...
+
+$ ps -ef | grep '[n]ginx'
+root       12628   12603  6 19:19 ?        00:00:00 nginx: master process nginx -g daemon off;
+tss        12670   12628  0 19:19 ?        00:00:00 nginx: worker process
+...
+
+$ HOST_PID=$(sudo docker inspect -f '{{.State.Pid}}' web2)
+$ echo "Host PID of web2: $HOST_PID"
+Host PID of web2: 12628
+$ grep NSpid /proc/$HOST_PID/status
+NSpid:  12628   1
+$ pstree -sp $HOST_PID
+systemd(1)───containerd-shim(12603)───nginx(12628)─┬─nginx(12670)
+                                                   ...
+```
+
+### Статистика ресурсов, свойства `web3` и защищённый однострочник (задание 8)
+
+```
+$ sudo docker stats --no-stream
+CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O     PIDS
+42fe4e35a425   web3      0.00%     13.11MiB / 256MiB     5.12%     2.52kB / 126B   0B / 12.3kB   17
+53204c423340   web2      0.00%     13.15MiB / 15.62GiB   0.08%     3.06kB / 126B   0B / 12.3kB   17
+
+$ sudo docker inspect -f 'IP: {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} | Memory: {{.HostConfig.Memory}} | NanoCpus: {{.HostConfig.NanoCpus}}' web3
+IP: 172.17.0.3 | Memory: 268435456 | NanoCpus: 500000000
+```
+
+**Однострочник для безопасного удаления всех контейнеров:**
+
+```bash
+read -rp "Введите 'I AM SURE' для удаления всех контейнеров: " ans && if [ "$ans" = "I AM SURE" ]; then sudo docker ps -aq | xargs -r sudo docker rm -f; else echo "CANCELED"; fi
+```
+
+**Результаты проверки однострочника (неверный ввод, верный ввод, пустой список):**
+
+```
+# Неверный ввод ("no"):
+Введите 'I AM SURE' для удаления всех контейнеров: no
+CANCELED
+CONTAINER ID   IMAGE     COMMAND                  CREATED          STATUS          PORTS     NAMES
+ba123f48b2a2   nginx     "/docker-entrypoint.…"   19 seconds ago   Up 19 seconds   80/tcp    test2
+7374f66cc240   nginx     "/docker-entrypoint.…"   20 seconds ago   Up 20 seconds   80/tcp    test1
+
+# Верный ввод ("I AM SURE"):
+Введите 'I AM SURE' для удаления всех контейнеров: I AM SURE
+ba123f48b2a2
+7374f66cc240
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+
+# Пустой список контейнеров + верный ввод ("I AM SURE"):
+Введите 'I AM SURE' для удаления всех контейнеров: I AM SURE
+```
+
+## 1.3 Часть 3: образ и контейнер — `commit` и `Dockerfile`
+
+### `docker diff`, проверка `nano` в исходном образе и в образе из `commit`
+
+```
+$ sudo docker diff base | head -n 20
+C /var
+C /var/lib
+C /var/lib/dpkg
+C /var/lib/dpkg/triggers
+C /var/lib/dpkg/triggers/Lock
+C /var/lib/dpkg/alternatives
+A /var/lib/dpkg/alternatives/pico
+A /var/lib/dpkg/alternatives/editor
+C /var/lib/dpkg/info
+A /var/lib/dpkg/info/nano.conffiles
+A /var/lib/dpkg/info/nano.postinst
+A /var/lib/dpkg/info/nano.md5sums
+A /var/lib/dpkg/info/nano.prerm
+A /var/lib/dpkg/info/nano.list
+C /var/lib/dpkg/lock
+C /var/lib/dpkg/status
+A /var/lib/dpkg/status-old
+C /var/lib/apt
+C /var/lib/apt/extended_states
+C /var/lib/apt/lists
+
+$ sudo docker diff base | grep '/usr/bin/nano'
+A /usr/bin/nano
+
+$ sudo docker run --rm ubuntu which nano ; echo "rc=$?"
+rc=1
+
+$ sudo docker commit base my_ubuntu_nano
+sha256:21c8b0f7fbc0d434d892f9f49cfad956eb2881a423bdbfe0551c336db6e4c5a8
+
+$ sudo docker run --rm my_ubuntu_nano which nano
+/usr/bin/nano
+$ sudo docker rm -f base
+base
+$ sudo docker run --rm my_ubuntu_nano which nano
+/usr/bin/nano
+```
+
+### `Dockerfile` и сравнение `docker images` / `docker image history`
+
+```dockerfile
+FROM ubuntu:24.04
+RUN sed -i 's|http://archive.ubuntu.com/ubuntu|http://mirror.yandex.ru/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://mirror.yandex.ru/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends nano iputils-ping && \
+    rm -rf /var/lib/apt/lists/*
+CMD ["/bin/bash"]
+```
+
+```
+$ sudo docker run --rm my-ubuntu:1.0 bash -c "which nano && ping -c 1 127.0.0.1"
+/usr/bin/nano
+PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.
+64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=2.28 ms
+
+$ sudo docker images | grep -E 'IMAGE|my_ubuntu_nano|my-ubuntu'
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+my-ubuntu:1.0           2da98ff36e5a        119MB         30.1MB     
+my_ubuntu_nano:latest   21c8b0f7fbc0        240MB         75.7MB     
+
+$ sudo docker image history my_ubuntu_nano
+IMAGE          CREATED         CREATED BY                                      SIZE      COMMENT
+21c8b0f7fbc0   2 seconds ago   /bin/bash                                       47.8MB
+a8417def3fc3   3 weeks ago     umoci raw add-layer --image /home/buildd/roc…   12.3kB    Add rock control metadata
+...
+
+$ sudo docker image history my-ubuntu:1.0
+IMAGE          CREATED         CREATED BY                                      SIZE      COMMENT
+2da98ff36e5a   3 seconds ago   CMD ["/bin/bash"]                               0B        buildkit.dockerfile.v0
+<missing>      3 seconds ago   RUN /bin/sh -c sed -i 's|http://archive.ubun…   1.34MB    buildkit.dockerfile.v0
+<missing>      43 hours ago    /bin/sh -c #(nop)  CMD ["/bin/bash"]            0B
+<missing>      43 hours ago    /bin/sh -c #(nop) ADD file:386e8095830c34a79…   87.7MB
+...
+```
+
+## 1.4 Часть 4: данные и сеть
+
+### Bind mount (`/tmp/realdir:/app`), именованный том (`my_data`) и `docker cp`
+
+```
+$ mkdir -p /tmp/realdir
+$ echo "from host" > /tmp/realdir/host.txt
+$ sudo docker run -d --name d1 -v /tmp/realdir:/app ubuntu sleep infinity
+$ sudo docker exec d1 ls -la /app
+total 8
+drwxrwxr-x 2 1001 1001   60 Dec 16 16:30 .
+drwxr-xr-x 1 root root 4096 Dec 16 16:30 ..
+-rw-rw-r-- 1 1001 1001   10 Dec 16 16:30 host.txt
+$ sudo docker exec d1 bash -c 'echo "from container" > /app/container.txt'
+$ cat /tmp/realdir/container.txt
+from container
+
+$ sudo docker volume create my_data
+$ sudo docker run --rm -v my_data:/data ubuntu bash -c 'echo "persistent volume data" > /data/vol.txt'
+$ sudo docker run --rm -v my_data:/data ubuntu cat /data/vol.txt
+persistent volume data
+$ sudo docker volume inspect my_data
+[
+    {
+        "CreatedAt": "2026-12-16T19:30:48+03:00",
+        "Driver": "local",
+        "Labels": null,
+        "Mountpoint": "/var/lib/docker/volumes/my_data/_data",
+        "Name": "my_data",
+        "Options": null,
+        "Scope": "local"
+    }
+]
+
+$ echo "file for cp" > /tmp/cp_in.txt
+$ sudo docker cp /tmp/cp_in.txt d1:/tmp/cp_in.txt
+Successfully copied 12B (transferred 2.05kB) to d1:/tmp/cp_in.txt
+$ sudo docker cp d1:/tmp/cp_in.txt /tmp/cp_out.txt
+Successfully copied 12B (transferred 2.05kB) to /tmp/cp_out.txt
+$ cat /tmp/cp_out.txt
+file for cp
+```
+
+### Публикация порта `8080:80` и пользовательская сеть `my_network`
+
+```
+$ sudo docker run -d --name web -p 8080:80 nginx
+$ curl -I http://localhost:8080
+HTTP/1.1 200 OK
+Server: nginx/1.31.11
+...
+
+$ sudo ss -ltnp | grep ':8080'
+LISTEN 0      4096         0.0.0.0:8080      0.0.0.0:*    users:(("docker-proxy",pid=16473,fd=8))
+LISTEN 0      4096            [::]:8080         [::]:*    users:(("docker-proxy",pid=16480,fd=8))
+$ sudo docker rm -f web
+
+$ sudo docker network create my_network
+$ sudo docker run -dit --name u1 --network my_network my-ubuntu:1.0
+$ sudo docker run -dit --name u2 --network my_network my-ubuntu:1.0
+$ sudo docker exec u1 ping -c 2 u2
+PING u2 (172.18.0.3) 56(84) bytes of data.
+64 bytes from u2.my_network (172.18.0.3): icmp_seq=1 ttl=64 time=21.7 ms
+64 bytes from u2.my_network (172.18.0.3): icmp_seq=2 ttl=64 time=0.150 ms
+
+--- u2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1033ms
+rtt min/avg/max/mdev = 0.150/10.948/21.746/10.798 ms
+```
+
+## 1.5 Часть 5: практика — WordPress и MySQL
+
+### Блок А: запуск из командной строки
+
+```bash
+sudo docker network create wp_net
+sudo mkdir -p /wp/db_data /wp/wp_data
+
+sudo docker run -d \
+  --name wp_db \
+  --network wp_net \
+  -v /wp/db_data:/var/lib/mysql \
+  -e MYSQL_ROOT_PASSWORD=rootpass \
+  -e MYSQL_DATABASE=wordpress \
+  -e MYSQL_USER=wpuser \
+  -e MYSQL_PASSWORD=wppass \
+  mysql:8.0
+
+sudo docker run -d \
+  --name wp_web \
+  --network wp_net \
+  -p 8080:80 \
+  -v /wp/wp_data:/var/www/html/wp-content \
+  -e WORDPRESS_DB_HOST=wp_db \
+  -e WORDPRESS_DB_NAME=wordpress \
+  -e WORDPRESS_DB_USER=wpuser \
+  -e WORDPRESS_DB_PASSWORD=wppass \
+  wordpress:6.8-php8.3-apache
+```
+
+```
+$ sudo docker ps
+CONTAINER ID   IMAGE                         COMMAND                  CREATED          STATUS          PORTS                                     NAMES
+5f7bd25012ff   wordpress:6.8-php8.3-apache   "docker-entrypoint.s…"   25 seconds ago   Up 25 seconds   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp   wp_web
+c0c2218b8dae   mysql:8.0                     "docker-entrypoint.s…"   27 seconds ago   Up 26 seconds   3306/tcp, 33060/tcp                       wp_db
+
+$ sudo docker stats --no-stream
+CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O       PIDS
+5f7bd25012ff   wp_web    0.01%     28.59MiB / 15.62GiB   0.18%     5kB / 126B      0B / 83.1MB     6
+c0c2218b8dae   wp_db     2.10%     360MiB / 15.62GiB     2.25%     6.89kB / 126B   131kB / 258MB   38
+
+$ curl -I http://localhost:8080
+HTTP/1.1 302 Found
+Date: Wed, 16 Dec 2026 16:47:50 GMT
+Server: Apache/2.4.65 (Debian)
+X-Powered-By: PHP/8.3.28
+Expires: Wed, 11 Jan 1984 05:00:00 GMT
+Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private
+X-Redirect-By: WordPress
+Location: http://localhost:8080/wp-admin/install.php
+Content-Type: text/html; charset=UTF-8
+```
+
+### Блок Б: пересоздание с `--env-file` и ограничением ресурсов
+
+**Содержимое env-файлов (учебные значения) и права доступа:**
+
+`/wp/env/db.env`:
+```env
+MYSQL_ROOT_PASSWORD=rootpass
+MYSQL_DATABASE=wordpress
+MYSQL_USER=wpuser
+MYSQL_PASSWORD=wppass
+```
+
+`/wp/env/wp.env`:
+```env
+WORDPRESS_DB_HOST=wp_db
+WORDPRESS_DB_NAME=wordpress
+WORDPRESS_DB_USER=wpuser
+WORDPRESS_DB_PASSWORD=wppass
+```
+
+```
+$ sudo ls -l /wp/env/
+total 8
+-rw------- 1 root root  94 Dec 16 19:55 db.env
+-rw------- 1 root root 106 Dec 16 19:55 wp.env
+```
+
+**Команды запуска с `--env-file` и ограничениями ресурсов:**
+
+```bash
+sudo docker rm -f wp_db wp_web
+
+sudo docker run -d \
+  --name wp_db \
+  --network wp_net \
+  --memory=512m \
+  --cpus=0.5 \
+  -v /wp/db_data:/var/lib/mysql \
+  --env-file /wp/env/db.env \
+  mysql:8.0
+
+sudo docker run -d \
+  --name wp_web \
+  --network wp_net \
+  --memory=512m \
+  --cpus=0.5 \
+  -p 8080:80 \
+  -v /wp/wp_data:/var/www/html/wp-content \
+  --env-file /wp/env/wp.env \
+  wordpress:6.8-php8.3-apache
+```
+
+**Пояснение ключей команд запуска:**
+- `run -d` — создать и запустить контейнер в фоновом режиме (detached);
+- `--name` — задать понятное имя контейнера (`wp_db`, `wp_web`);
+- `--network wp_net` — подключить к пользовательской сети `wp_net` со встроенным DNS по именам контейнеров;
+- `--memory=512m` — ограничить объём потребляемой контейнером памяти значением 512 МиБ через `cgroups`;
+- `--cpus=0.5` — ограничить доступную вычислительную мощность процессора до 0.5 ядра через `cgroups`;
+- `-v /wp/db_data:/var/lib/mysql` и `-v /wp/wp_data:/var/www/html/wp-content` — смонтировать каталоги хоста (`bind mount`) для сохранения данных БД и контента/плагинов/тем WordPress при пересоздании контейнеров;
+- `-p 8080:80` — пробросить порт `80` веб-сервера Apache внутри контейнера на порт `8080` хоста;
+- `-e ИМЯ=значение` — передать переменную окружения напрямую;
+- `--env-file` — загрузить переменные окружения из файла.
+
+**Проверка состояния после пересоздания:**
+
+```
+$ sudo docker ps
+CONTAINER ID   IMAGE                         COMMAND                  CREATED          STATUS          PORTS                                     NAMES
+00187093ebd3   wordpress:6.8-php8.3-apache   "docker-entrypoint.s…"   30 seconds ago   Up 28 seconds   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp   wp_web
+8fea5388a28c   mysql:8.0                     "docker-entrypoint.s…"   30 seconds ago   Up 29 seconds   3306/tcp, 33060/tcp                       wp_db
+
+$ sudo docker stats --no-stream
+CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O        PIDS
+00187093ebd3   wp_web    0.01%     26.76MiB / 512MiB   5.23%     2.67kB / 126B   0B / 67.5MB      6
+8fea5388a28c   wp_db     1.34%     358.5MiB / 512MiB   70.01%    3.08kB / 126B   262kB / 15.1MB   38
+
+$ sudo docker inspect -f '{{.Name}}: Memory={{.HostConfig.Memory}}, NanoCpus={{.HostConfig.NanoCpus}}, OOMKilled={{.State.OOMKilled}}' wp_db wp_web
+/wp_db: Memory=536870912, NanoCpus=500000000, OOMKilled=false
+/wp_web: Memory=536870912, NanoCpus=500000000, OOMKilled=false
+
+$ curl -I http://localhost:8080
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 16:55:46 GMT
+Server: Apache/2.4.65 (Debian)
+X-Powered-By: PHP/8.3.28
+Link: <http://127.0.0.1:8080/index.php?rest_route=/>; rel="https://api.w.org/"
+Content-Type: text/html; charset=UTF-8
+```
+
+## 1.6 Часть 6: скрипт инвентаризации `script_passport_v5.sh`, отчёты и лог
+
+### Скрипт `/home/kka-1/scripts/script_passport_v5.sh`
+
+```bash
+#!/bin/bash
+
+SCRIPT_NAME="$(basename "$0")"
+REPORT_VERSION="v5"
+BASE_DIR="PASSPORT"
+LOG_DIR="${BASE_DIR}/log"
+TMP_DIR="${BASE_DIR}/tmp"
+PASSPORT_FILE="${BASE_DIR}/passport.txt"
+INVENTORY_FILE="${BASE_DIR}/inventory.txt"
+LOG_FILE="${LOG_DIR}/report.log"
+SUDO_CMD=""
+PRIV_MODE=""
+
+die() {
+    local code="${2:-1}"
+    echo "Ошибка: $1" >&2
+    exit "$code"
+}
+
+cleanup() {
+    if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then
+        find "$TMP_DIR" -maxdepth 1 -name "*.tmp" -type f -delete 2>/dev/null || true
+    fi
+}
+
+trap cleanup EXIT INT TERM
+
+usage() {
+    cat <<EOF
+Использование: ./${SCRIPT_NAME} [ОПЦИИ] [ФАЙЛ_ОТЧЁТА]
+
+Собирает диагностический отчёт системы, аудит безопасности,
+инвентаризацию дисковой подсистемы и состояние Docker (формат ${REPORT_VERSION}).
+
+Опции:
+  -o, --output ФАЙЛ   Путь к итоговому файлу отчёта (по умолчанию: PASSPORT/inventory.txt)
+  -h, --help          Показать эту справку и выйти
+
+Примеры:
+  ./${SCRIPT_NAME}
+  ./${SCRIPT_NAME} -o PASSPORT/custom_inventory.txt
+  ./${SCRIPT_NAME} /tmp/system_audit.txt
+EOF
+}
+
+check_privileges() {
+    if [ "$EUID" -eq 0 ]; then
+        SUDO_CMD=""
+        PRIV_MODE="root (UID=0)"
+        return 0
+    fi
+
+    if ! command -v sudo >/dev/null 2>&1; then
+        die "скрипт требует прав root или установленной утилиты sudo (текущий пользователь: $(whoami), UID=${EUID})." 1
+    fi
+
+    if id -nG 2>/dev/null | grep -qw "sudo" || sudo -n true >/dev/null 2>&1; then
+        if sudo -n true >/dev/null 2>&1 || sudo -v; then
+            SUDO_CMD="sudo"
+            PRIV_MODE="пользователь $(whoami) (UID=${EUID}) с повышением через sudo"
+            return 0
+        else
+            die "не удалось подтвердить права sudo для пользователя $(whoami)." 1
+        fi
+    fi
+
+    die "недостаточно прав: пользователь $(whoami) (UID=${EUID}) не является root и не имеет доступа к sudo." 1
+}
+
+check_tool() {
+    local cmd="$1"
+    local pkg="$2"
+    local required="${3:-optional}"
+
+    if command -v "$cmd" >/dev/null 2>&1 || [ -x "/usr/sbin/$cmd" ] || [ -x "/sbin/$cmd" ]; then
+        return 0
+    fi
+
+    if [ "$required" = "required" ]; then
+        die "обязательная утилита '${cmd}' не найдена. Установите пакет: sudo apt install ${pkg}" 2
+    else
+        echo "Предупреждение: утилита '${cmd}' не найдена (рекомендуемый пакет: ${pkg})." >&2
+        return 1
+    fi
+}
+
+write_section() {
+    local title="$1"
+    local target="$2"
+    local source_file="${3:-}"
+
+    {
+        echo ""
+        echo "=== ${title} ==="
+        if [ -n "$source_file" ] && [ -f "$source_file" ]; then
+            cat "$source_file"
+        else
+            cat
+        fi
+    } >> "$target"
+}
+
+log_run() {
+    local report_path="$1"
+    {
+        echo "$(date '+%Y-%m-%d %H:%M:%S %Z') | format=${REPORT_VERSION} | user=$(whoami) | uid=$(id -u) | mode=${PRIV_MODE} | report=${report_path}"
+    } >> "$LOG_FILE"
+}
+
+run_priv() {
+    if [ -n "$SUDO_CMD" ]; then
+        "$SUDO_CMD" "$@"
+    else
+        "$@"
+    fi
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -o|--output)
+            [ "$#" -ge 2 ] || die "для опции $1 требуется указать путь к файлу." 1
+            INVENTORY_FILE="$2"
+            shift 2
+            ;;
+        -*)
+            die "неизвестная опция: $1. Используйте -h для справки." 1
+            ;;
+        *)
+            INVENTORY_FILE="$1"
+            shift
+            ;;
+    esac
+done
+
+check_privileges
+
+check_tool lscpu util-linux required
+check_tool lsblk util-linux required
+check_tool blockdev util-linux required
+check_tool blkid util-linux required
+check_tool findmnt util-linux required
+check_tool lspci pciutils optional
+check_tool dmidecode dmidecode optional
+check_tool sshd openssh-server optional
+check_tool lastlog2 lastlog2 optional
+check_tool pvs lvm2 optional
+check_tool docker docker-ce optional
+
+mkdir -p "$LOG_DIR" "$TMP_DIR" "$(dirname "$INVENTORY_FILE")"
+
+date > "${TMP_DIR}/host.tmp"
+hostname >> "${TMP_DIR}/host.tmp"
+
+whoami > "${TMP_DIR}/user.tmp"
+who >> "${TMP_DIR}/user.tmp"
+
+pwd > "${TMP_DIR}/dir.tmp"
+ls >> "${TMP_DIR}/dir.tmp"
+
+{
+    uname -s
+    uname -r
+    uname -m
+    uname -o 2>/dev/null || echo "unknown"
+} > "${TMP_DIR}/kernel.tmp"
+
+cat /etc/os-release > "${TMP_DIR}/os.tmp"
+LC_ALL=C lscpu > "${TMP_DIR}/cpu_raw.tmp"
+free -h > "${TMP_DIR}/mem.tmp"
+
+if command -v dmidecode >/dev/null 2>&1 || [ -x /usr/sbin/dmidecode ]; then
+    run_priv dmidecode -t baseboard > "${TMP_DIR}/board.tmp" 2>&1 || true
+    run_priv dmidecode -t bios > "${TMP_DIR}/bios.tmp" 2>&1 || true
+else
+    echo "dmidecode не установлен" > "${TMP_DIR}/board.tmp"
+    echo "dmidecode не установлен" > "${TMP_DIR}/bios.tmp"
+fi
+
+if command -v lspci >/dev/null 2>&1; then
+    lspci > "${TMP_DIR}/pci.tmp"
+else
+    echo "lspci не установлен (пакет pciutils)" > "${TMP_DIR}/pci.tmp"
+fi
+
+{
+    printf '%-12s %-6s %-24s %-28s %s\n' "USER" "UID" "GROUPS" "LAST_LOGIN" "PASSWORD_CHANGED"
+    printf '%-12s %-6s %-24s %-28s %s\n' "----" "---" "------" "----------" "----------------"
+    while IFS=: read -r uname _ uid _; do
+        if [ "$uid" -eq 0 ] || { [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ]; }; then
+            groups_list="$(id -nG "$uname" 2>/dev/null | tr ' ' ',')"
+            [ -z "$groups_list" ] && groups_list="нет данных"
+
+            last_login=""
+            if command -v lastlog2 >/dev/null 2>&1; then
+                ll_line="$(LC_ALL=C lastlog2 -u "$uname" 2>/dev/null | tail -n +2 | head -n 1)"
+                if [ -n "$ll_line" ]; then
+                    if echo "$ll_line" | grep -q "Never logged in"; then
+                        last_login="Never logged in"
+                    else
+                        last_login="$(echo "$ll_line" | sed -E 's/.*((Mon|Tue|Wed|Thu|Fri|Sat|Sun)[[:space:]]+.*)/\1/' | tr -s ' ')"
+                    fi
+                fi
+            fi
+            if [ -z "$last_login" ] && command -v lslogins >/dev/null 2>&1; then
+                ll_alt="$(LC_ALL=C lslogins -u --noheadings -o LAST-LOGIN "$uname" 2>/dev/null | xargs)"
+                [ -n "$ll_alt" ] && last_login="$ll_alt"
+            fi
+            [ -z "$last_login" ] && last_login="нет данных"
+
+            pw_changed="$(LC_ALL=C run_priv chage -l "$uname" 2>/dev/null | grep -i '^Last password change' | sed -E 's/^[^:]+:[[:space:]]*//')"
+            [ -z "$pw_changed" ] && pw_changed="нет данных"
+
+            printf '%-12s %-6s %-24s %-28s %s\n' "$uname" "$uid" "$groups_list" "$last_login" "$pw_changed"
+        fi
+    done < <(getent passwd)
+} > "${TMP_DIR}/sec_users.tmp"
+
+{
+    SSHD_BIN="$(command -v sshd 2>/dev/null || echo /usr/sbin/sshd)"
+    if [ -x "$SSHD_BIN" ]; then
+        run_priv "$SSHD_BIN" -T > "${TMP_DIR}/sshd_t.tmp" 2>&1 || true
+        printf '%-26s %-24s %s\n' "PARAMETER" "EFFECTIVE_VALUE" "SOURCE"
+        printf '%-26s %-24s %s\n' "---------" "---------------" "------"
+        for param in permitrootlogin port logingracetime maxauthtries passwordauthentication pubkeyauthentication; do
+            eff_val="$(grep -i "^${param} " "${TMP_DIR}/sshd_t.tmp" | head -n 1 | awk '{$1=""; sub(/^ /, ""); print}')"
+            [ -z "$eff_val" ] && eff_val="нет данных"
+
+            cfg_src=""
+            for cfg_file in /etc/ssh/sshd_config.d/*.conf /etc/ssh/sshd_config; do
+                [ -r "$cfg_file" ] || continue
+                if grep -qiE "^[[:space:]]*${param}[[:space:]]+" "$cfg_file"; then
+                    cfg_src="явно в ${cfg_file}"
+                    break
+                fi
+            done
+            [ -z "$cfg_src" ] && cfg_src="по умолчанию"
+
+            printf '%-26s %-24s %s\n' "$param" "$eff_val" "$cfg_src"
+        done
+    else
+        echo "Сервер sshd не установлен (пакет openssh-server)."
+    fi
+} > "${TMP_DIR}/sec_sshd.tmp"
+
+ps -eo pid,ppid,user,%mem,cmd --sort=-%mem | head -n 6 > "${TMP_DIR}/sec_top5.tmp"
+
+{
+    empty_pw="$(run_priv awk -F: '$2 == "" {print $1}' /etc/shadow 2>/dev/null)"
+    extra_uid0="$(getent passwd | awk -F: '$3 == 0 && $1 != "root" {print $1}')"
+
+    echo "Пользователи с пустым паролем (/etc/shadow):"
+    if [ -n "$empty_pw" ]; then
+        echo "$empty_pw"
+    else
+        echo "  Не обнаружено"
+    fi
+
+    echo "Пользователи с UID 0, кроме root:"
+    if [ -n "$extra_uid0" ]; then
+        echo "$extra_uid0"
+    else
+        echo "  Не обнаружено"
+    fi
+} > "${TMP_DIR}/sec_suspicious.tmp"
+
+{
+    suid_list="$(find /usr/bin /usr/sbin -type f -perm -4000 2>/dev/null | sort)"
+    if [ -n "$suid_list" ]; then
+        while IFS= read -r fpath; do
+            ls -l "$fpath"
+        done <<< "$suid_list"
+    else
+        echo "Файлы с битом SUID в /usr/bin и /usr/sbin не обнаружены."
+    fi
+} > "${TMP_DIR}/sec_suid.tmp"
+
+# 1. Диски
+LC_ALL=C lsblk -dnP -e7 -o NAME,SIZE,MODEL > "${TMP_DIR}/lsblk_disks.tmp" 2>/dev/null || true
+{
+    printf '%-14s %-10s %-14s %-16s %s\n' "DEVICE" "SIZE" "SECTOR_BYTES" "SECTORS_COUNT" "MODEL"
+    printf '%-14s %-10s %-14s %-16s %s\n' "------" "----" "------------" "-------------" "-----"
+    if [ -s "${TMP_DIR}/lsblk_disks.tmp" ]; then
+        while IFS= read -r line; do
+            NAME=""; SIZE=""; MODEL=""
+            eval "${line/PATH=/DEV_PATH=}"
+            dev_path="/dev/${NAME}"
+            sec_size="$(run_priv blockdev --getss "$dev_path" 2>/dev/null || echo "—")"
+            sec_cnt="$(run_priv blockdev --getsz "$dev_path" 2>/dev/null || echo "—")"
+            MODEL="$(echo "$MODEL" | xargs)"
+            [ -z "$MODEL" ] && MODEL="—"
+            [ -z "$SIZE" ] && SIZE="—"
+            printf '%-14s %-10s %-14s %-16s %s\n' "$dev_path" "$SIZE" "$sec_size" "$sec_cnt" "$MODEL"
+        done < "${TMP_DIR}/lsblk_disks.tmp"
+    else
+        echo "Физические диски не обнаружены."
+    fi
+} > "${TMP_DIR}/stor_disks.tmp"
+
+# 2. Разделы
+LC_ALL=C lsblk -nP -e7 -o NAME,PKNAME,TYPE,SIZE,PTTYPE,PARTUUID > "${TMP_DIR}/lsblk_parts.tmp" 2>/dev/null || true
+{
+    printf '%-14s %-14s %-10s %-10s %s\n' "PARTITION" "PARENT_DISK" "SIZE" "PTTYPE" "PARTUUID"
+    printf '%-14s %-14s %-10s %-10s %s\n' "---------" "-----------" "----" "------" "--------"
+    part_found=0
+    if [ -s "${TMP_DIR}/lsblk_parts.tmp" ]; then
+        while IFS= read -r line; do
+            NAME=""; PKNAME=""; TYPE=""; SIZE=""; PTTYPE=""; PARTUUID=""
+            eval "${line/PATH=/DEV_PATH=}"
+            if [ "$TYPE" = "part" ]; then
+                part_found=1
+                part_dev="/dev/${NAME}"
+                parent_dev="$([ -n "$PKNAME" ] && echo "/dev/${PKNAME}" || echo "—")"
+                [ -z "$SIZE" ] && SIZE="—"
+                if [ -z "$PTTYPE" ] && [ -n "$PKNAME" ]; then
+                    PTTYPE="$(run_priv blkid -s PTTYPE -o value "/dev/${PKNAME}" 2>/dev/null || true)"
+                fi
+                [ -z "$PTTYPE" ] && PTTYPE="—"
+                if [ -z "$PARTUUID" ]; then
+                    PARTUUID="$(run_priv blkid -s PARTUUID -o value "$part_dev" 2>/dev/null || true)"
+                fi
+                [ -z "$PARTUUID" ] && PARTUUID="—"
+                printf '%-14s %-14s %-10s %-10s %s\n' "$part_dev" "$parent_dev" "$SIZE" "$PTTYPE" "$PARTUUID"
+            fi
+        done < "${TMP_DIR}/lsblk_parts.tmp"
+    fi
+    if [ "$part_found" -eq 0 ]; then
+        printf '%-14s %-14s %-10s %-10s %s\n' "—" "—" "—" "—" "—"
+    fi
+} > "${TMP_DIR}/stor_parts.tmp"
+
+# 3. Файловые системы
+LC_ALL=C lsblk -nP -e7 -o PATH,TYPE,FSTYPE,UUID,LABEL,SIZE > "${TMP_DIR}/lsblk_fs.tmp" 2>/dev/null || true
+LC_ALL=C df -hT -P > "${TMP_DIR}/df_fs.tmp" 2>/dev/null || true
+{
+    printf '%-26s %-10s %-38s %-14s %-9s %-9s %s\n' "DEVICE" "FSTYPE" "UUID" "LABEL" "SIZE" "USED" "USE%"
+    printf '%-26s %-10s %-38s %-14s %-9s %-9s %s\n' "------" "------" "----" "-----" "----" "----" "----"
+    fs_found=0
+    if [ -s "${TMP_DIR}/lsblk_fs.tmp" ]; then
+        while IFS= read -r line; do
+            DEV_PATH=""; TYPE=""; FSTYPE=""; UUID=""; LABEL=""; SIZE=""
+            eval "${line/PATH=/DEV_PATH=}"
+            if [ "$TYPE" = "disk" ] && [ -z "$FSTYPE" ]; then
+                continue
+            fi
+            fs_found=1
+            dev_p="$DEV_PATH"
+            if [ -z "$FSTYPE" ]; then
+                FSTYPE="$(run_priv blkid -s TYPE -o value "$dev_p" 2>/dev/null || true)"
+            fi
+            if [ -z "$UUID" ]; then
+                UUID="$(run_priv blkid -s UUID -o value "$dev_p" 2>/dev/null || true)"
+            fi
+            if [ -z "$LABEL" ]; then
+                LABEL="$(run_priv blkid -s LABEL -o value "$dev_p" 2>/dev/null || true)"
+            fi
+
+            real_p="$(readlink -f "$dev_p" 2>/dev/null || echo "$dev_p")"
+            df_line="$(awk -v d1="$dev_p" -v d2="$real_p" 'NR>1 && ($1==d1 || $1==d2) {print $3, $4, $6; exit}' "${TMP_DIR}/df_fs.tmp")"
+            if [ -n "$df_line" ]; then
+                df_size="$(echo "$df_line" | awk '{print $1}')"
+                df_used="$(echo "$df_line" | awk '{print $2}')"
+                df_pct="$(echo "$df_line" | awk '{print $3}')"
+                [ -n "$df_size" ] && SIZE="$df_size"
+            else
+                df_used="—"
+                df_pct="—"
+            fi
+
+            [ -z "$FSTYPE" ] && FSTYPE="—"
+            [ -z "$UUID" ] && UUID="—"
+            [ -z "$LABEL" ] && LABEL="—"
+            [ -z "$SIZE" ] && SIZE="—"
+
+            printf '%-26s %-10s %-38s %-14s %-9s %-9s %s\n' "$dev_p" "$FSTYPE" "$UUID" "$LABEL" "$SIZE" "$df_used" "$df_pct"
+        done < "${TMP_DIR}/lsblk_fs.tmp"
+    fi
+    if [ "$fs_found" -eq 0 ]; then
+        printf '%-26s %-10s %-38s %-14s %-9s %-9s %s\n' "—" "—" "—" "—" "—" "—" "—"
+    fi
+} > "${TMP_DIR}/stor_fs.tmp"
+
+# 4. Точки монтирования и сверка с /etc/fstab
+LC_ALL=C findmnt -lno SOURCE,TARGET,FSTYPE,OPTIONS > "${TMP_DIR}/findmnt_raw.tmp" 2>/dev/null || true
+{
+    printf '%-26s %-22s %-10s %s\n' "SOURCE" "TARGET" "FSTYPE" "OPTIONS"
+    printf '%-26s %-22s %-10s %s\n' "------" "------" "------" "-------"
+    if [ -s "${TMP_DIR}/findmnt_raw.tmp" ]; then
+        while read -r src tgt fstype opts; do
+            case "$src" in
+                /dev/*)
+                    printf '%-26s %-22s %-10s %s\n' "$src" "$tgt" "$fstype" "$opts"
+                    ;;
+            esac
+        done < "${TMP_DIR}/findmnt_raw.tmp"
+    fi
+
+    echo ""
+    echo "Несмонтированные записи из /etc/fstab:"
+    unmounted_fstab=0
+    if [ -r /etc/fstab ]; then
+        while read -r fs_spec fs_file fs_vfstype fs_mntops _; do
+            case "$fs_spec" in
+                ""|\#*) continue ;;
+            esac
+            if [ "$fs_vfstype" = "swap" ] || [ "$fs_file" = "none" ] || [ "$fs_file" = "swap" ]; then
+                continue
+            fi
+            if ! LC_ALL=C findmnt -rn "$fs_file" >/dev/null 2>&1; then
+                echo "  [НЕ СМОНТИРОВАНО] Устройство: ${fs_spec} | Точка: ${fs_file} | ФС: ${fs_vfstype} | Опции: ${fs_mntops}"
+                unmounted_fstab=1
+            fi
+        done < /etc/fstab
+    fi
+    if [ "$unmounted_fstab" -eq 0 ]; then
+        echo "  Все записи /etc/fstab смонтированы."
+    fi
+} > "${TMP_DIR}/stor_mounts.tmp"
+
+# 5. LVM
+{
+    PVS_BIN="$(command -v pvs 2>/dev/null || echo /usr/sbin/pvs)"
+    VGS_BIN="$(command -v vgs 2>/dev/null || echo /usr/sbin/vgs)"
+    LVS_BIN="$(command -v lvs 2>/dev/null || echo /usr/sbin/lvs)"
+
+    if [ -x "$PVS_BIN" ] && [ -x "$VGS_BIN" ] && [ -x "$LVS_BIN" ]; then
+        LC_ALL=C run_priv "$PVS_BIN" --noheadings --separator '|' -o pv_name,vg_name,pv_fmt,pv_attr,pv_size,pv_free > "${TMP_DIR}/lvm_pvs.tmp" 2>/dev/null || true
+        LC_ALL=C run_priv "$VGS_BIN" --noheadings --separator '|' -o vg_name,pv_count,lv_count,vg_attr,vg_size,vg_free > "${TMP_DIR}/lvm_vgs.tmp" 2>/dev/null || true
+        LC_ALL=C run_priv "$LVS_BIN" -a --noheadings --separator '|' -o vg_name,lv_name,segtype,lv_size,copy_percent,devices > "${TMP_DIR}/lvm_lvs.tmp" 2>/dev/null || true
+
+        if [ -s "${TMP_DIR}/lvm_pvs.tmp" ] || [ -s "${TMP_DIR}/lvm_vgs.tmp" ] || [ -s "${TMP_DIR}/lvm_lvs.tmp" ]; then
+            echo "--- Физические тома (PV) ---"
+            printf '%-16s %-12s %-8s %-8s %-10s %s\n' "PV" "VG" "FMT" "ATTR" "PSIZE" "PFREE"
+            if [ -s "${TMP_DIR}/lvm_pvs.tmp" ]; then
+                while IFS='|' read -r pv vg fmt attr psize pfree; do
+                    pv="$(echo "$pv" | xargs)"; vg="$(echo "$vg" | xargs)"
+                    [ -z "$vg" ] && vg="—"
+                    printf '%-16s %-12s %-8s %-8s %-10s %s\n' "$pv" "$vg" "$fmt" "$attr" "$psize" "$pfree"
+                done < "${TMP_DIR}/lvm_pvs.tmp"
+            else
+                echo "  Нет данных"
+            fi
+
+            echo ""
+            echo "--- Группы томов (VG) ---"
+            printf '%-14s %-6s %-6s %-10s %-10s %s\n' "VG" "#PV" "#LV" "ATTR" "VSIZE" "VFREE"
+            if [ -s "${TMP_DIR}/lvm_vgs.tmp" ]; then
+                while IFS='|' read -r vg pvc lvc attr vsize vfree; do
+                    vg="$(echo "$vg" | xargs)"
+                    printf '%-14s %-6s %-6s %-10s %-10s %s\n' "$vg" "$pvc" "$lvc" "$attr" "$vsize" "$vfree"
+                done < "${TMP_DIR}/lvm_vgs.tmp"
+            else
+                echo "  Нет данных"
+            fi
+
+            echo ""
+            echo "--- Логические тома (LV) ---"
+            printf '%-12s %-18s %-12s %-10s %-10s %s\n' "VG" "LV" "TYPE" "LSIZE" "COPY%" "DEVICES"
+            if [ -s "${TMP_DIR}/lvm_lvs.tmp" ]; then
+                while IFS='|' read -r vg lv seg lsize cpy devs; do
+                    vg="$(echo "$vg" | xargs)"; lv="$(echo "$lv" | xargs)"
+                    [ -z "$cpy" ] && cpy="—"
+                    [ -z "$devs" ] && devs="—"
+                    printf '%-12s %-18s %-12s %-10s %-10s %s\n' "$vg" "$lv" "$seg" "$lsize" "$cpy" "$devs"
+                done < "${TMP_DIR}/lvm_lvs.tmp"
+            else
+                echo "  Нет данных"
+            fi
+        else
+            echo "LVM не используется"
+        fi
+    else
+        echo "LVM не используется"
+    fi
+} > "${TMP_DIR}/stor_lvm.tmp"
+
+# 6. Docker
+{
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "Docker не установлен"
+    else
+        if ! systemctl is-active --quiet docker 2>/dev/null; then
+            echo "Docker установлен, служба не запущена"
+        else
+            client_ver="$(run_priv docker version --format '{{.Client.Version}}' 2>/dev/null || echo "неизвестно")"
+            server_ver="$(run_priv docker version --format '{{.Server.Version}}' 2>/dev/null || echo "неизвестно")"
+            echo "Версия клиента Docker: ${client_ver}"
+            echo "Версия сервера Docker: ${server_ver}"
+
+            echo ""
+            echo "--- Образы Docker ---"
+            run_priv docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}' > "${TMP_DIR}/docker_images.tmp" 2>/dev/null || true
+            if [ -s "${TMP_DIR}/docker_images.tmp" ]; then
+                {
+                    printf 'REPOSITORY\tTAG\tIMAGE_ID\tSIZE\n'
+                    printf '----------\t---\t--------\t----\n'
+                    cat "${TMP_DIR}/docker_images.tmp"
+                } | column -t -s $'\t'
+            else
+                echo "Локальные образы отсутствуют"
+            fi
+
+            echo ""
+            echo "--- Запущенные контейнеры ---"
+            run_priv docker ps --format '{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' > "${TMP_DIR}/docker_ps.tmp" 2>/dev/null || true
+            if [ -s "${TMP_DIR}/docker_ps.tmp" ]; then
+                {
+                    printf 'CONTAINER_ID\tNAME\tIMAGE\tSTATUS\tPORTS\n'
+                    printf '------------\t----\t-----\t------\t-----\n'
+                    cat "${TMP_DIR}/docker_ps.tmp"
+                } | column -t -s $'\t'
+            else
+                echo "Запущенных контейнеров нет"
+            fi
+        fi
+    fi
+} > "${TMP_DIR}/docker_info.tmp"
+
+cpu_model="$(grep -i "^Model name" "${TMP_DIR}/cpu_raw.tmp" | sed -E 's/^Model name:\s*//')"
+[ -z "$cpu_model" ] && cpu_model="unknown"
+
+cpu_mhz="$(grep -i "^CPU MHz" "${TMP_DIR}/cpu_raw.tmp" | sed -E 's/^CPU MHz:\s*//')"
+cpu_max_mhz="$(grep -i "^CPU max MHz" "${TMP_DIR}/cpu_raw.tmp" | sed -E 's/^CPU max MHz:\s*//')"
+[ -z "$cpu_mhz" ] && cpu_mhz="unknown"
+[ -z "$cpu_max_mhz" ] && cpu_max_mhz="unknown"
+
+cpu_count="$(grep -i "^CPU(s):" "${TMP_DIR}/cpu_raw.tmp" | sed -E 's/^CPU\(s\):\s*//')"
+[ -z "$cpu_count" ] && cpu_count="unknown"
+
+cache_info="$(grep -iE "^L1d cache|^L1i cache|^L2 cache|^L3 cache" "${TMP_DIR}/cpu_raw.tmp")"
+[ -z "$cache_info" ] && cache_info="Информация о кэше недоступна"
+
+mem_total="$(grep -i "^Mem:" "${TMP_DIR}/mem.tmp" | awk '{print $2}')"
+[ -z "$mem_total" ] && mem_total="unknown"
+
+board_vendor="$(grep -i "Manufacturer" "${TMP_DIR}/board.tmp" | head -n1 | sed -E 's/^\s*Manufacturer:\s*//')"
+board_product="$(grep -i "Product Name" "${TMP_DIR}/board.tmp" | head -n1 | sed -E 's/^\s*Product Name:\s*//')"
+[ -z "$board_vendor" ] && board_vendor="N/A (нужны права root)"
+[ -z "$board_product" ] && board_product="N/A (нужны права root)"
+
+bios_vendor="$(grep -i "Vendor" "${TMP_DIR}/bios.tmp" | head -n1 | sed -E 's/^\s*Vendor:\s*//')"
+bios_version="$(grep -i "Version" "${TMP_DIR}/bios.tmp" | head -n1 | sed -E 's/^\s*Version:\s*//')"
+bios_date="$(grep -i "Release Date" "${TMP_DIR}/bios.tmp" | head -n1 | sed -E 's/^\s*Release Date:\s*//')"
+[ -z "$bios_vendor" ] && bios_vendor="N/A (нужны права root)"
+[ -z "$bios_version" ] && bios_version="N/A (нужны права root)"
+[ -z "$bios_date" ] && bios_date="N/A (нужны права root)"
+
+: > "$PASSPORT_FILE"
+write_section "Информация о хосте" "$PASSPORT_FILE" "${TMP_DIR}/host.tmp"
+write_section "Информация о пользователе" "$PASSPORT_FILE" "${TMP_DIR}/user.tmp"
+write_section "Выбранный каталог и список файлов" "$PASSPORT_FILE" "${TMP_DIR}/dir.tmp"
+
+{
+    echo "Инвентаризационный отчёт, аудит безопасности, дисковой подсистемы и Docker (формат ${REPORT_VERSION})"
+    echo "Дата формирования: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    echo "Режим запуска: ${PRIV_MODE}"
+    echo "Примечание: чтение /etc/shadow, chage -l, dmidecode, sshd -T, blockdev, blkid, LVM и Docker выполняется с правами root."
+} > "$INVENTORY_FILE"
+
+write_section "Ядро и разрядность системы" "$INVENTORY_FILE" <<EOF
+ОС (kernel name):   $(sed -n '1p' "${TMP_DIR}/kernel.tmp")
+Версия ядра:        $(sed -n '2p' "${TMP_DIR}/kernel.tmp")
+Архитектура:        $(sed -n '3p' "${TMP_DIR}/kernel.tmp")
+Операционная система (uname -o): $(sed -n '4p' "${TMP_DIR}/kernel.tmp")
+EOF
+
+write_section "Версия операционной системы (/etc/os-release)" "$INVENTORY_FILE" "${TMP_DIR}/os.tmp"
+
+write_section "Процессор" "$INVENTORY_FILE" <<EOF
+Модель:                 ${cpu_model}
+Текущая частота (MHz):  ${cpu_mhz}
+Максимальная частота:   ${cpu_max_mhz}
+Количество логических ядер: ${cpu_count}
+
+Кэш процессора:
+${cache_info}
+EOF
+
+write_section "Память" "$INVENTORY_FILE" <<EOF
+Объём физической памяти: ${mem_total}
+EOF
+
+write_section "Материнская плата" "$INVENTORY_FILE" <<EOF
+Производитель: ${board_vendor}
+Модель:        ${board_product}
+EOF
+
+write_section "BIOS" "$INVENTORY_FILE" <<EOF
+Производитель:  ${bios_vendor}
+Версия:         ${bios_version}
+Дата выпуска:   ${bios_date}
+EOF
+
+write_section "Устройства на шине PCI" "$INVENTORY_FILE" "${TMP_DIR}/pci.tmp"
+
+write_section "Пользователи" "$INVENTORY_FILE" "${TMP_DIR}/sec_users.tmp"
+write_section "Параметры sshd" "$INVENTORY_FILE" "${TMP_DIR}/sec_sshd.tmp"
+write_section "Топ-5 процессов (по памяти)" "$INVENTORY_FILE" "${TMP_DIR}/sec_top5.tmp"
+write_section "Подозрительные учётные записи" "$INVENTORY_FILE" "${TMP_DIR}/sec_suspicious.tmp"
+write_section "Файлы с suid (/usr/bin, /usr/sbin)" "$INVENTORY_FILE" "${TMP_DIR}/sec_suid.tmp"
+
+write_section "Диски" "$INVENTORY_FILE" "${TMP_DIR}/stor_disks.tmp"
+write_section "Разделы" "$INVENTORY_FILE" "${TMP_DIR}/stor_parts.tmp"
+write_section "Файловые системы" "$INVENTORY_FILE" "${TMP_DIR}/stor_fs.tmp"
+write_section "Точки монтирования" "$INVENTORY_FILE" "${TMP_DIR}/stor_mounts.tmp"
+write_section "LVM" "$INVENTORY_FILE" "${TMP_DIR}/stor_lvm.tmp"
+write_section "Docker" "$INVENTORY_FILE" "${TMP_DIR}/docker_info.tmp"
+
+log_run "$INVENTORY_FILE"
+
+echo "Отчёт диагностики сохранён в ${PASSPORT_FILE}"
+echo "Инвентаризационный отчёт сохранён в ${INVENTORY_FILE}"
+```
+
+### Вывод раздела `=== Docker ===` для трёх состояний и лог `report.log`
+
+```
+# Состояние 1: Docker активен, запущены wp_web и wp_db
+$ ./script_passport_v5.sh
+$ sed -n '/=== Docker ===/,$p' PASSPORT/inventory.txt
+=== Docker ===
+Версия клиента Docker: 29.10.2
+Версия сервера Docker: 29.10.2
+
+--- Образы Docker ---
+REPOSITORY   TAG                IMAGE_ID      SIZE
+my-ubuntu    1.0                2da98ff36e5a  119MB
+nginx        latest             de707b1306d4  255MB
+mysql        8.0                7dcddc01f13b  1.1GB
+hello-world  latest             8c1bdbe92e92  25.9kB
+wordpress    6.8-php8.3-apache  30bff39330d1  1.06GB
+ubuntu       latest             a8417def3fc3  163MB
+
+--- Запущенные контейнеры ---
+CONTAINER_ID  NAME    IMAGE                        STATUS        PORTS
+00187093ebd3  wp_web  wordpress:6.8-php8.3-apache  Up 2 minutes  0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+8fea5388a28c  wp_db   mysql:8.0                    Up 2 minutes  3306/tcp, 33060/tcp
+
+# Состояние 2: служба Docker остановлена
+$ sudo systemctl stop docker docker.socket
+$ ./script_passport_v5.sh -o PASSPORT/inventory_docker_stopped.txt
+$ sed -n '/=== Docker ===/,$p' PASSPORT/inventory_docker_stopped.txt
+=== Docker ===
+Docker установлен, служба не запущена
+
+# Состояние 3: Docker не установлен
+$ ./script_passport_v5.sh -o PASSPORT/inventory_no_docker.txt ; echo "rc=$?"
+rc=0
+$ sed -n '/=== Docker ===/,$p' PASSPORT/inventory_no_docker.txt
+=== Docker ===
+Docker не установлен
+
+# Очистка временных файлов и журнал PASSPORT/log/report.log
+$ ls -la PASSPORT/tmp
+total 8
+drwxr-xr-x 2 kka-1 kka-1 4096 Dec 16 19:57 .
+drwxr-xr-x 4 kka-1 kka-1 4096 Dec 16 18:31 ..
+
+$ cat PASSPORT/log/report.log
+2026-12-16 19:57:54 MSK | format=v5 | user=kka-1 | uid=1001 | mode=пользователь kka-1 (UID=1001) с повышением через sudo | report=PASSPORT/inventory.txt
+2026-12-16 19:58:00 MSK | format=v5 | user=kka-1 | uid=1001 | mode=пользователь kka-1 (UID=1001) с повышением через sudo | report=PASSPORT/inventory_docker_stopped.txt
+2026-12-16 19:58:07 MSK | format=v5 | user=kka-1 | uid=1001 | mode=пользователь kka-1 (UID=1001) с повышением через sudo | report=PASSPORT/inventory_no_docker.txt
+```
+
+# 2. Ответы на вопросы и задания
+
+## 1. Чем контейнер отличается от виртуальной машины? Какие механизмы ядра Linux обеспечивают изоляцию контейнера?
+
+**Контейнер** запускает изолированный процесс приложения поверх **общего ядра операционной системы хоста** (не содержит собственной гостевой ОС и гипервизора), благодаря чему стартует за доли секунды и расходует минимум ресурсов. **Виртуальная машина (ВМ)** эмулирует виртуальное оборудование и запускает полноценную гостевую ОС со своим ядром — изоляция сильнее, но накладные расходы на память и запуск выше.
+
+Изоляцию и контроль ресурсов контейнера в ядре Linux обеспечивают:
+- **Пространства имён (namespaces)** — ограничивают видимость ресурсов для процессов контейнера (`pid` — изоляция дерева процессов, `net` — сетевой стек и интерфейсы, `mnt` — точки монтирования, `uts` — имя хоста и домен, `ipc` — межпроцессное взаимодействие, `user` — отображение UID/GID);
+- **Контрольные группы (cgroups)** — ограничивают, учитывают и распределяют ресурсы (`CPU`, `RAM`, `I/O`, число процессов);
+- **Слоистая файловая система (например, OverlayFS)** — объединяет слои образа и изменяемый слой контейнера в единое файловое дерево.
+
+## 2. Чем образ отличается от контейнера? Что происходит с данными в контейнере при его удалении? Почему nano не появился в исходном образе ubuntu, когда вы установили его в контейнере?
+
+- **Образ (image)** — неизменяемый шаблон (набор слоёв только для чтения + конфигурация запуска), из которого создаются контейнеры.
+- **Контейнер (container)** — экземпляр образа (запущенный или остановленный): к слоям образа добавляется тонкий **изменяемый слой для записи (container writable layer)**.
+- **При удалении контейнера** его изменяемый слой удаляется вместе со всеми записанными в него файлами и изменениями (сохраняются только данные во внешнем `bind mount` или именованном `volume`).
+- **`nano` не появился в исходном образе `ubuntu`**, потому что образ неизменяем (immutable): пакет установился в изменяемый слой контейнера `base`, а базовый образ `ubuntu` остался прежним.
+
+## 3. Что делает docker commit и что показывает docker diff? Какой слой контейнера попадает в новый образ, а что в образ не попадает?
+
+- **`docker diff <контейнер>`** показывает изменения файловой системы в изменяемом слое контейнера относительно его базового образа: `A` — файл/каталог добавлен (`Added`), `C` — изменён (`Changed`), `D` — удалён (`Deleted`).
+- **`docker commit <контейнер> <образ>`** сохраняет текущий изменяемый слой контейнера как новый слой нового образа.
+- **В новый образ попадает** изменяемый слой контейнера (файлы, созданные, изменённые или удалённые внутри контейнера), а **не попадают** данные из смонтированных `bind mount` и именованных томов (`volumes`), а также состояние оперативной памяти и запущенных процессов.
+
+## 4. Чем образ, созданный через commit, хуже образа из Dockerfile? Назовите не менее трёх причин и скажите, в каких случаях commit всё же уместен.
+
+Образ из `Dockerfile` предпочтительнее `docker commit` по следующим причинам:
+1. **Воспроизводимость и прозрачность:** `Dockerfile` — это декларативный «рецепт», который легко проверить, пересобрать на другой машине и хранить в системе контроля версий (`Git`), тогда как при `commit` непонятно, какие ручные действия были сделаны.
+2. **Размер образа и чистота:** при ручной установке в контейнере в слой попадают временные файлы, кеши пакетного менеджера, история команд и лишние артефакты; в `Dockerfile` можно объединять команды и очищать кеш в рамках шага сборки.
+3. **Безопасность:** при ручной работе в контейнере в слое могут случайно остаться пароли, токены или ключи, введённые в оболочке или конфигах.
+
+`docker commit` уместен для быстрой фиксации состояния при отладке, экспериментах или аварийном сохранении изменённого контейнера с последующим переносом шагов в `Dockerfile`.
+
+## 5. Был ли контейнер MySQL доступен из внешней сети? Почему?
+
+**Нет**, контейнер `wp_db` из внешней сети доступен не был: при его запуске не указывался ключ публикации портов `-p` (порт `3306` прослушивался только внутри изолированной сети `wp_net`). Обращаться к `wp_db` по сети могли только контейнеры, подключённые к `wp_net` (например, `wp_web`).
+
+## 6. Почему сайт после пересоздания контейнеров в Блоке Б остался доступным и с теми же данными?
+
+Потому что каталоги с данными были смонтированы с хоста через `bind mount`: `/wp/db_data` в `/var/lib/mysql` (хранит базы данных, таблицы и записи WordPress) и `/wp/wp_data` в `/var/www/html/wp-content` (хранит темы, плагины и загруженные файлы). При удалении и пересоздании контейнеров `wp_db` и `wp_web` эти каталоги на диске хоста не затрагивались и были подключены к новым контейнерам.
+
+## 7. Как в Docker автоматически запускать контейнеры при старте системы без docker-compose?
+
+Для автоматического запуска отдельных контейнеров при старте демона Docker используется политика перезапуска **`--restart`** при создании/запуске контейнера (например, `--restart unless-stopped` или `--restart always`), при условии что сама служба `docker.service` включена в автозагрузку (`systemctl enable docker`).
+
+## 8. Как поставить конкретную версию образа и почему тег latest нежелателен в учебных и производственных конфигурациях?
+
+Конкретная версия задаётся явным указанием тега после двоеточия, например: `mysql:8.0` или `wordpress:6.8-php8.3-apache` (или закреплением по digest `@sha256:...`).
+
+Тег `latest` нежелателен, потому что это **плавающий ярлык**, который со временем указывает на новые версии образа (часто с breaking changes): сборка или запуск становятся невоспроизводимыми, а при обновлении можно случайно получить несовместимую версию.
+
+## 9. Как в Linux посмотреть строку запуска процесса (команду и её ключи), в том числе процесса контейнера?
+
+Поскольку процессы контейнеров видны на хосте как обычные процессы ядра, их командную строку и аргументы можно посмотреть через `ps` (например, `ps -ef` или `ps -eo pid,ppid,user,args`) либо прочитав псевдофайл `/proc/<PID>/cmdline` (где аргументы разделены нулевыми байтами, удобно просмотреть через `tr '\0' ' ' < /proc/<PID>/cmdline`).
+
+## 10. В чём преимущество передачи параметров через файл (--env-file) по сравнению с ключами -e в командной строке?
+
+- Секреты (пароли БД, ключи) не попадают в историю команд оболочки (`~/.bash_history`) и не светятся в аргументах командной строки при запуске;
+- Конфигурацию удобно хранить и переиспользовать отдельно от команды `docker run` и ограничивать доступ к файлу правами файловой системы (`chmod 600`).
+
+## 11. Чем опасна команда docker rm -f $(docker ps -aq)? Зачем в однострочнике нужен запрос подтверждения и что происходит с данными в bind mount после такой очистки?
+
+- **Опасность:** команда без разбора принудительно останавливает (`SIGKILL`) и удаляет **все** контейнеры на хосте (включая чужие или важные службы, если ошибиться машиной или контекстом).
+- **Запрос подтверждения** защищает от случайного запуска или опечатки, требуя явно ввести контрольную фразу (`I AM SURE`), а `xargs -r` предотвращает ошибку при пустом списке ID.
+- **Данные в `bind mount`** (например, в `/wp/db_data` и `/wp/wp_data`) **сохраняются** на хосте, так как находятся за пределами удаляемого изменяемого слоя контейнеров (пропадают только несохранённые изменения внутри самих контейнеров).
+
+## 12. Как ваш скрипт определяет, что Docker установлен и работает? Что покажет скрипт, если служба остановлена?
+
+- **Наличие Docker** скрипт проверяет через `command -v docker` (если команды нет — выводит `Docker не установлен` и завершается с кодом `0`).
+- **Состояние службы** проверяет через `systemctl is-active --quiet docker`: если служба остановлена, скрипт выводит в раздел `=== Docker ===` строку **`Docker установлен, служба не запущена`**, пропускает запросы к демону и завершается штатно без ошибки.
